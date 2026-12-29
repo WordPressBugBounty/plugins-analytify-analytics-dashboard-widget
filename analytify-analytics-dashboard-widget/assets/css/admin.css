@@ -1,3 +1,9 @@
+/*
+ * Class and ID names here (analytify_*, camelCase IDs) are shared with the
+ * Analytify core markup and JS, so they can't be renamed to kebab-case.
+ */
+/* stylelint-disable selector-class-pattern, selector-id-pattern */
+
 /* Widget footer icon styles */
 .analytify-widget-footer-icon {
 	vertical-align: baseline;
@@ -157,7 +163,7 @@
 #analytify_widget_connect * {
 	-webkit-box-sizing: border-box;
 	box-sizing: border-box;
-	font-family: Helvetica Neue, Helvetica, Arial, Lucida Grande, sans-serif;
+	font-family: "Helvetica Neue", Helvetica, Arial, "Lucida Grande", sans-serif;
 }
 
 #analytify_widget_connect a:focus {
@@ -190,7 +196,7 @@
 	content: "";
 	width: 32px;
 	height: 28px;
-	background-image: url("../images/logo.svg");
+	background-image: url(../images/logo.svg);
 	background-size: auto 28px;
 	position: absolute;
 	left: 18px;
@@ -260,6 +266,7 @@
 	flex-wrap: wrap;
 	text-align: center;
 	margin: 0;
+	position: relative;
 }
 
 .analytify-dashboard-promo > div {
@@ -284,10 +291,6 @@
 
 .analytify-dashboard-promo > div.analytify_returning {
 	border-bottom: 0;
-}
-
-.analytify-dashboard-promo {
-	position: relative;
 }
 
 .analytify-dashboard-promo::after {
@@ -330,7 +333,6 @@
 
 .analytify-activation-cards {
 	text-align: center;
-	margin: 0 auto;
 	background: #fff url(../images/waves.png) no-repeat center bottom;
 	margin: -11px -12px -12px;
 }
@@ -349,10 +351,11 @@
 	padding: 37px 70px;
 }
 
+/* stylelint-disable-next-line no-descending-specificity -- Activation card and admin notice never overlap. */
 .analytify-activation-card-body p {
 	margin: 0 0 15px;
 	font-size: 16px;
-	font-family: "Roboto", Helvetica, sans-serif;
+	font-family: Roboto, Helvetica, sans-serif;
 	color: rgb(102, 102, 102);
 	line-height: 1.375;
 }
@@ -363,7 +366,7 @@
 	background-size: 200% 100%;
 	box-shadow: 0 2px 2px 0 rgba(0, 0, 0, 0.1);
 	font-size: 16px;
-	font-family: "Roboto", Helvetica, sans-serif;
+	font-family: Roboto, Helvetica, sans-serif;
 	color: #fff;
 	line-height: 1.375;
 	display: inline-block;

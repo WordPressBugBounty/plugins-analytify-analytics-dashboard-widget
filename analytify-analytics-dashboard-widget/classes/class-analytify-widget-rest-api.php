@@ -67,6 +67,24 @@ class Analytify_Widget_Rest_API {
 	private $message;
 
 	/**
+	 * Date ranges that may be stored in 'analytify_widget_date_differ'.
+	 *
+	 * @var string[]
+	 */
+	const ALLOWED_DATE_DIFFERS = array(
+		'current_day',
+		'yesterday',
+		'last_7_days',
+		'last_14_days',
+		'last_30_days',
+		'this_month',
+		'last_month',
+		'last_3_months',
+		'last_6_months',
+		'last_year',
+	);
+
+	/**
 	 * Returns the single instance of the class.
 	 *
 	 * @return object Class instance
@@ -134,11 +152,19 @@ class Analytify_Widget_Rest_API {
 
 		$request_type = $request->get_param( 'request_type' );
 
-		$this->start_date  = $request->get_param( 'sd' );
-		$this->end_date    = $request->get_param( 'ed' );
-		$this->date_differ = $request->get_param( 'differ' );
+		$this->start_date  = $this->sanitize_date( $request->get_param( 'sd' ) );
+		$this->end_date    = $this->sanitize_date( $request->get_param( 'ed' ) );
+		$this->date_differ = sanitize_key( (string) $request->get_param( 'differ' ) );
 
-		if ( $this->date_differ ) {
+		// Fall back to the default range when either date is missing or invalid.
+		if ( ! $this->start_date || ! $this->end_date ) {
+			$default_dates    = AnalytifyWidgetHelper::get_dates();
+			$this->start_date = $default_dates['start'];
+			$this->end_date   = $default_dates['end'];
+		}
+
+		// Only store known date ranges.
+		if ( $this->date_differ && in_array( $this->date_differ, self::ALLOWED_DATE_DIFFERS, true ) ) {
 			update_option( 'analytify_widget_date_differ', $this->date_differ );
 		}
 
@@ -315,9 +341,14 @@ class Analytify_Widget_Rest_API {
 						'name' => 'deviceCategory',
 					)
 				);
-				if ( $device_category_stats['rows'] ) {
+				if ( ! empty( $device_category_stats['rows'] ) ) {
 					foreach ( $device_category_stats['rows'] as $device ) {
-						$chart_description['visitor_devices']['stats'][ $device['deviceCategory'] ]['number'] = $device['sessions'];
+						$device_key = isset( $device['deviceCategory'] ) ? sanitize_key( $device['deviceCategory'] ) : '';
+
+						// Only fill the known device slots.
+						if ( isset( $chart_description['visitor_devices']['stats'][ $device_key ] ) ) {
+							$chart_description['visitor_devices']['stats'][ $device_key ]['number'] = absint( $device['sessions'] ?? 0 );
+						}
 					}
 				}
 				$stats['success']       = true;
@@ -336,6 +367,20 @@ class Analytify_Widget_Rest_API {
 				// If no request type match, Return error.
 				return new WP_Error( 'analytify_invalid_endpoint', esc_html__( 'Invalid endpoint.', 'analytify-analytics-dashboard-widget' ), array( 'status' => 404 ) );
 		}
+	}
+
+	/**
+	 * Returns the date if it is a valid Y-m-d date, otherwise an empty string.
+	 *
+	 * @param mixed $date Raw date from the request.
+	 *
+	 * @return string
+	 */
+	private function sanitize_date( $date ) {
+		$date = sanitize_text_field( (string) $date );
+		$dt   = DateTime::createFromFormat( '!Y-m-d', $date );
+
+		return ( $dt && $dt->format( 'Y-m-d' ) === $date ) ? $date : '';
 	}
 
 	/**
@@ -418,7 +463,7 @@ class Analytify_Widget_Rest_API {
 		$boxes['visitors']          = isset( $raw_new['aggregations']['totalUsers'] ) ? number_format( $raw_new['aggregations']['totalUsers'] ) : 0;
 		$boxes['bounce_rate']       = isset( $raw_new['aggregations']['bounceRate'] ) ? WPANALYTIFY_Utils::fraction_to_percentage( $raw_new['aggregations']['bounceRate'] ) : 0;
 		$boxes['avg_time_on_site']  = isset( $raw_new['aggregations']['sessions'] ) ? ( ( $raw_new['aggregations']['sessions'] <= 0 ) ? '00:00:00' : $this->wp_analytify->pa_pretty_time( $raw_new['aggregations']['averageSessionDuration'] ) ) : 0;
-		$boxes['pages_per_session'] = isset( $raw_new['aggregations']['sessions'] ) ? ( ( $raw_new['aggregations']['sessions'] <= 0 ) ? '0.00' : number_format( round( $raw_new['aggregations']['screenPageViewsPerSession'] ) ) ) : 0;
+		$boxes['pages_per_session'] = isset( $raw_new['aggregations']['sessions'] ) ? ( ( $raw_new['aggregations']['sessions'] <= 0 ) ? '0.00' : round( (float) $raw_new['aggregations']['screenPageViewsPerSession'], 2 ) ) : 0; // 2 decimals, like the core dashboard.
 		$boxes['page_views']        = isset( $raw_new['aggregations']['screenPageViews'] ) ? ( ( $raw_new['aggregations']['screenPageViews'] <= 0 ) ? '0' : number_format( $raw_new['aggregations']['screenPageViews'] ) ) : 0;
 		$boxes['new_users']         = $new_users;
 		// Note: GA4 missing percentNewSessions metric.
@@ -500,6 +545,27 @@ class Analytify_Widget_Rest_API {
 	}
 
 	/**
+	 * Website URL of the dashboard's GA4 property, for page links. Same source as the
+	 * core dashboard's Top Pages links; falls back to the WordPress home URL.
+	 *
+	 * @return string URL without a trailing slash.
+	 */
+	private function get_site_url() {
+		$site_url = '';
+
+		if ( class_exists( 'WP_ANALYTIFY_FUNCTIONS' ) && method_exists( 'WP_ANALYTIFY_FUNCTIONS', 'search_profile_info' ) ) {
+			$profile_id = $this->wp_analytify->settings->get_option( 'profile_for_dashboard', 'wp-analytify-profile' );
+			$site_url   = WP_ANALYTIFY_FUNCTIONS::search_profile_info( $profile_id, 'websiteUrl' );
+		}
+
+		if ( empty( $site_url ) || ! is_string( $site_url ) ) {
+			$site_url = home_url();
+		}
+
+		return untrailingslashit( $site_url );
+	}
+
+	/**
 	 * Return 'top_pages_by_views' for GA4
 	 *
 	 * @return array
@@ -510,29 +576,63 @@ class Analytify_Widget_Rest_API {
 		// API request limit.
 		$api_request_limit = apply_filters( 'analytify_api_limit_widget_addon', 50, 'top_pages_by_views' );
 
+		// Same query as the core dashboard's Top Pages: one row per title + path, so pages
+		// sharing a title (e.g. every 404 is "Page not found") are not merged into one row.
+		// New cache key: rows cached under the old title-only key have no pagePath.
 		$raw_stats = $this->wp_analytify->get_reports(
-			'widget-show-top-pages-dashboard',
+			'widget-show-top-pages-path-dashboard',
 			array(
 				'screenPageViews',
 			),
 			$this->get_dates(),
 			array(
 				'pageTitle',
+				'pagePath',
 			),
 			array(
 				'order' => 'desc',
 				'type'  => 'metric',
 				'name'  => 'screenPageViews',
 			),
-			array(),
+			array(
+				'logic'   => 'AND',
+				'filters' => array(
+					array(
+						'type'           => 'dimension',
+						'name'           => 'pageTitle',
+						'match_type'     => 4,
+						'value'          => '(not set)',
+						'not_expression' => true,
+					),
+					array(
+						'type'           => 'dimension',
+						'name'           => 'pagePath',
+						'match_type'     => 4,
+						'value'          => '(not set)',
+						'not_expression' => true,
+					),
+				),
+			),
 			$api_request_limit
 		);
 
 		if ( $raw_stats && isset( $raw_stats['rows'] ) ) {
+			$site_url = $this->get_site_url();
+
 			foreach ( $raw_stats['rows'] as $row ) {
+				$title     = esc_html( isset( $row['pageTitle'] ) ? (string) $row['pageTitle'] : '' );
+				$page_path = isset( $row['pagePath'] ) ? (string) $row['pagePath'] : '';
+
+				if ( '' !== $page_path ) {
+					if ( '/' !== $page_path[0] ) {
+						$page_path = '/' . $page_path;
+					}
+					$title = '<a href="' . esc_url( $site_url . $page_path ) . '" target="_blank" rel="noopener noreferrer">' . $title . '</a>';
+				}
+
 				$stats[] = array(
-					$row['pageTitle'],
-					$row['screenPageViews'],
+					$title,
+					absint( $row['screenPageViews'] ),
 				);
 			}
 		}
@@ -548,58 +648,98 @@ class Analytify_Widget_Rest_API {
 	private function get_top_posts_by_views_ga4() {
 		$stats = array();
 
-		// API request limit.
-		$api_request_limit = apply_filters( 'analytify_api_limit_widget_addon', 10, 'top_posts_by_views' );
+		// Number of posts to show.
+		$posts_limit = apply_filters( 'analytify_api_limit_widget_addon', 10, 'top_posts_by_views' );
 
+		// Plain permalinks (/?p=123) keep the post ID in the query string.
+		$dimension = get_option( 'permalink_structure' ) ? 'pagePath' : 'pagePathPlusQueryString';
+
+		// GA4 cannot tell posts from other pages, so request the top paths and let WordPress pick the posts.
+		// The dimension is part of the cache key: rows cached under the old key hold filtered paths.
 		$raw_stats = $this->wp_analytify->get_reports(
-			'widget-show-top-posts-dashboard',
+			'widget-show-top-posts-' . $dimension . '-dashboard',
 			array(
 				'screenPageViews',
 			),
 			$this->get_dates(),
 			array(
-				'pagePathPlusQueryString',
+				$dimension,
 			),
 			array(
 				'order' => 'desc',
 				'type'  => 'metric',
 				'name'  => 'screenPageViews',
 			),
-			array(
-				'logic'   => 'OR',
-				'filters' => array(
-					array(
-						'type'       => 'dimension',
-						'name'       => 'pagePathPlusQueryString',
-						'match_type' => 5, // Regex match.
-						'value'      => '^/\\d{4}/\\d{2}/\\d{2}/.+', // Assuming posts have date-based URL structure.
-					),
-					array(
-						'type'       => 'dimension',
-						'name'       => 'pagePathPlusQueryString',
-						'match_type' => 1, // Contains.
-						'value'      => '/blog/',
-					),
-					array(
-						'type'       => 'dimension',
-						'name'       => 'pagePathPlusQueryString',
-						'match_type' => 1, // Contains.
-						'value'      => '/news/',
-					),
-				),
-			),
-			$api_request_limit
+			array(),
+			500
 		);
-		if ( $raw_stats && isset( $raw_stats['rows'] ) ) {
-			foreach ( $raw_stats['rows'] as $row ) {
-				$stats[] = array(
-					$row['pagePathPlusQueryString'],
-					$row['screenPageViews'],
-				);
+
+		if ( $raw_stats && ! empty( $raw_stats['rows'] ) ) {
+			// Matching paths to posts takes many database queries, so keep the finished list for an hour.
+			// The key includes the GA4 rows, so new stats always build a new list. The prefix lets
+			// Analytify's own "clear cache" remove it.
+			$cache_key = 'analytify_transient_' . md5( 'widget-top-posts' . wp_json_encode( array( $raw_stats['rows'], $this->get_dates(), $posts_limit, get_option( 'permalink_structure' ), home_url() ) ) );
+			$cached    = get_transient( $cache_key );
+
+			if ( is_array( $cached ) ) {
+				return $cached;
 			}
+
+			$posts = array();
+
+			foreach ( $raw_stats['rows'] as $row ) {
+				$path    = isset( $row[ $dimension ] ) ? (string) $row[ $dimension ] : '';
+				$post_id = $this->get_post_id_from_path( $path );
+
+				if ( ! $post_id ) {
+					continue;
+				}
+
+				// One post can have several paths (old permalink, comment pages, query strings): add them up.
+				if ( ! isset( $posts[ $post_id ] ) ) {
+					$posts[ $post_id ] = array( esc_html( $path ), 0 );
+				}
+				$posts[ $post_id ][1] += absint( $row['screenPageViews'] );
+			}
+
+			usort(
+				$posts,
+				function ( $a, $b ) {
+					return $b[1] - $a[1];
+				}
+			);
+
+			$stats = array_slice( $posts, 0, absint( $posts_limit ) );
+
+			set_transient( $cache_key, $stats, HOUR_IN_SECONDS );
 		}
 
 		return $stats;
+	}
+
+	/**
+	 * Get the published post a GA4 path belongs to.
+	 *
+	 * @param string $path Page path, with or without a query string.
+	 * @return int Post ID, or 0 if the path is not a published post.
+	 */
+	private function get_post_id_from_path( $path ) {
+		// The home page is never a single post, unless plain permalinks add a query string.
+		if ( '' === trim( $path, '/' ) ) {
+			return 0;
+		}
+
+		// GA4 paths start at the domain root, so leave out any subdirectory in the home URL.
+		$home    = wp_parse_url( home_url() );
+		$post_id = url_to_postid( $home['scheme'] . '://' . $home['host'] . ( isset( $home['port'] ) ? ':' . $home['port'] : '' ) . '/' . ltrim( $path, '/' ) );
+
+		// Views recorded on date-based URLs before the permalink structure changed.
+		if ( ! $post_id && preg_match( '#/\d{4}/\d{2}/\d{2}/([^/?]+)#', $path, $matches ) ) {
+			$post    = get_page_by_path( $matches[1], OBJECT, 'post' );
+			$post_id = $post ? $post->ID : 0;
+		}
+
+		return $post_id && 'post' === get_post_type( $post_id ) && 'publish' === get_post_status( $post_id ) ? $post_id : 0;
 	}
 
 	/**
@@ -645,8 +785,8 @@ class Analytify_Widget_Rest_API {
 		if ( $raw_stats && isset( $raw_stats['rows'] ) ) {
 			foreach ( $raw_stats['rows'] as $row ) {
 				$stats[] = array(
-					$row['country'],
-					$row['sessions'],
+					esc_html( $row['country'] ),
+					absint( $row['sessions'] ),
 				);
 			}
 		}
@@ -698,8 +838,8 @@ class Analytify_Widget_Rest_API {
 		if ( $raw_stats && isset( $raw_stats['rows'] ) ) {
 			foreach ( $raw_stats['rows'] as $row ) {
 				$stats[] = array(
-					$row['city'],
-					$row['sessions'],
+					esc_html( $row['city'] ),
+					absint( $row['sessions'] ),
 				);
 			}
 		}
@@ -735,8 +875,8 @@ class Analytify_Widget_Rest_API {
 		if ( ! empty( $raw_stats['response']['rows'] ) ) {
 			foreach ( $raw_stats['response']['rows'] as $row ) {
 				$stats[] = array(
-					$row['keys'][0],
-					$row['clicks'],
+					esc_html( $row['keys'][0] ),
+					absint( $row['clicks'] ),
 				);
 			}
 		} else {
@@ -793,8 +933,8 @@ class Analytify_Widget_Rest_API {
 		if ( $raw_stats && isset( $raw_stats['rows'] ) ) {
 			foreach ( $raw_stats['rows'] as $row ) {
 				$stats[] = array(
-					$row['sessionSource'],
-					$row['sessions'],
+					esc_html( $row['sessionSource'] ),
+					absint( $row['sessions'] ),
 				);
 			}
 		}

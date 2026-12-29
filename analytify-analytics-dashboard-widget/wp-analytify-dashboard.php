@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Plugin Name: Analytify Dashboard Widget
  * Plugin URI: https://analytify.io/add-ons/google-analytics-dashboard-widget-wordpress/
  * Description: This Analytify's free addon adds the Google Analytics widget at WordPress dashboard.
- * Version: 7.1.2
+ * Version: 8.0.0
  * Requires at least: 4.0
  * License: GPLv3 or later
  * License URI: http://www.gnu.org/licenses/gpl-3.0.html
@@ -26,9 +26,23 @@ if ( ! defined( 'ABSPATH' ) ) {
  * GitHub Plugin URI: https://github.com/WPBrigade/analytify-analytics-dashboard-widget
  */
 
-define( 'ANALYTIFY_DASHBOARD_VERSION', '7.1.2' );
+define( 'ANALYTIFY_DASHBOARD_VERSION', '8.0.0' );
 define( 'ANALYTIFY_DASHBOARD_ROOT_PATH', __DIR__ );
 define( 'ANALYTIFY_WIDGET_PATH', plugin_dir_url( __FILE__ ) );
+
+if ( ! function_exists( 'analytify_widget_asset_suffix' ) ) {
+	/**
+	 * Suffix for the widget's own CSS/JS files: the unminified source when
+	 * SCRIPT_DEBUG is on, the `.min` build (npm run build) otherwise.
+	 *
+	 * @since 8.0.0
+	 *
+	 * @return string '' when SCRIPT_DEBUG is on, '.min' otherwise.
+	 */
+	function analytify_widget_asset_suffix() {
+		return ( defined( 'SCRIPT_DEBUG' ) && SCRIPT_DEBUG ) ? '' : '.min';
+	}
+}
 
 // Helper static methods.
 require_once ANALYTIFY_DASHBOARD_ROOT_PATH . '/classes/class-analytify-widget-helper.php';
@@ -126,7 +140,7 @@ function pa_dashboard_layout_script() {
 		return;
 	}
 
-	wp_enqueue_script( 'analytify-dashboard-layout', plugins_url( '/assets/js/wp-analytify-dashboard-layout.js', __FILE__ ), array(), ANALYTIFY_DASHBOARD_VERSION, false );
+	wp_enqueue_script( 'analytify-dashboard-layout', plugins_url( '/assets/js/wp-analytify-dashboard-layout' . analytify_widget_asset_suffix() . '.js', __FILE__ ), array(), ANALYTIFY_DASHBOARD_VERSION, false );
 	// Get the path of the wp-analytify plugin directory.
 	$analytify_plugin_url = plugin_dir_url( 'wp-analytify/wp-analytify.php' );
 
@@ -283,7 +297,7 @@ function analytify_widget_notice( $message, $notice_class ) {
 function analytify_widget_scripts( $page ) {
 
 	if ( 'index.php' === $page ) {
-		wp_enqueue_style( 'analytify-widget-admin', plugins_url( 'assets/css/admin.css', __FILE__ ), array(), ANALYTIFY_DASHBOARD_VERSION );
+		wp_enqueue_style( 'analytify-widget-admin', plugins_url( 'assets/css/admin' . analytify_widget_asset_suffix() . '.css', __FILE__ ), array(), ANALYTIFY_DASHBOARD_VERSION );
 	}
 }
 add_action( 'admin_enqueue_scripts', 'analytify_widget_scripts' );

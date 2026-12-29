@@ -115,10 +115,6 @@ if ( ! class_exists( 'AnalytifyWidgetAddon' ) ) {
 
 			add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_dashboard_script' ) );
 			add_action( 'wp_dashboard_setup', array( $this, 'add_widget' ) );
-
-			if ( ! empty( $this->wp_analytify->settings->get_option( 'profile_for_dashboard', 'wp-analytify-profile', '' ) ) ) {
-				add_action( 'wp_ajax_AnalytifyWidgetAddon', array( $this, 'analytify_general_stats' ) );
-			}
 		}
 
 		/**
@@ -149,7 +145,7 @@ if ( ! class_exists( 'AnalytifyWidgetAddon' ) ) {
 
 			wp_enqueue_script(
 				'analytify-dashboard-addon',
-				ANALYTIFY_WIDGET_PATH . '/assets/js/wp-analytify-dashboard.js',
+				ANALYTIFY_WIDGET_PATH . '/assets/js/wp-analytify-dashboard' . analytify_widget_asset_suffix() . '.js',
 				array(),
 				ANALYTIFY_DASHBOARD_VERSION,
 				true

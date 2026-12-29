@@ -3,8 +3,8 @@ Contributors: hiddenpearls, desideveloper
 Donate link: https://analytify.io/details
 Tags: google analytics, google analytics dashboard, google analytics 4, WordPress Analytics, analytics
 Requires at least: 4.0
-Tested up to: 6.9
-Stable tag: 7.1.2
+Tested up to: 7.2
+Stable tag: 8.0.0
 License: GPLv3 or later
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
@@ -55,6 +55,15 @@ The plugin is fully available in French, Turkish and Hungarian languages. Howeve
 * CookieYes
 * Cookie Notice & Compliance.
 
+= Branding Guidelines =
+
+Analytify® is a registered trademark of Analytify LLC. Writing about us? Please spell it as one word with a capital "A".
+
+* ✅ Analytify
+* ❌ analytify
+* ❌ Analytiffy / Analytics
+* ❌ Analytify WP
+
 == Installation ==
 
 This section describes how to install the plugin and get it working.
@@ -88,6 +97,15 @@ Not at all. Analytify uses Google Analytics Universal tracking JS code to track 
 1. [Google Analytics Dashboard Widget for WordPress](https://analytify.io/features/)
 
 == Changelog ==
+
+= 8.0.0 - 2026-12-29 =
+* Security: Escaped Google Analytics and Search Console values in all widget reports.
+* Security: Validated the date range input of the widget requests.
+* Bug Fix: Pages/Session now shows decimal values instead of a rounded whole number, matching the Analytify dashboard.
+* Bug Fix: Top Pages no longer merges different pages that share the same title.
+* Bug Fix: Top Posts now lists all published posts, whatever permalink structure the site uses.
+* Enhancement: Top Pages titles now link to their pages and open in a new tab.
+* Compatibility: Compatible with WordPress 7.2
 
 = 7.1.2 - 2026-02-27 =
 * Enhancement: Improved Dashboard widget icons and updated “Add-ons” labeling for better WordPress UI consistency.
@@ -256,5 +274,5 @@ Initial Release.
 
 == Upgrade Notice ==
 
-= 7.1.2 =
+= 8.0.0 =
 * Important Release, Update carefully. Report us back if you face any issues. Thanks for using Analytify.
